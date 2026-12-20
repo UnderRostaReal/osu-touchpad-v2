@@ -7,17 +7,20 @@ import android.app.Service
 import android.content.ComponentName
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Point
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.Toast
 import rikka.shizuku.Shizuku
 
 class OverlayService : Service() {
@@ -45,10 +48,12 @@ class OverlayService : Service() {
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             injector = ITouchInjector.Stub.asInterface(service)
+            toast("Shizuku сервис подключен")
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
             injector = null
+            toast("Shizuku сервис отключился")
         }
     }
 
@@ -65,7 +70,16 @@ class OverlayService : Service() {
         val zoneH = intent?.getIntExtra("zone_h", 220) ?: 220
         updateScreenSize()
         showViews(zoneW, zoneH)
+        if (injector == null) {
+            bindShizuku()
+        }
         return START_STICKY
+    }
+
+    private fun toast(msg: String) {
+        Handler(mainLooper).post {
+            Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun startForegroundCompat() {
@@ -92,11 +106,17 @@ class OverlayService : Service() {
 
     private fun bindShizuku() {
         try {
-            if (Shizuku.pingBinder()) {
-                Shizuku.bindUserService(userServiceArgs, connection)
+            if (!Shizuku.pingBinder()) {
+                toast("Shizuku не запущен")
+                return
             }
+            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                toast("Нет разрешения Shizuku — нажми шаг 2")
+                return
+            }
+            Shizuku.bindUserService(userServiceArgs, connection)
         } catch (e: Throwable) {
-            e.printStackTrace()
+            toast("Ошибка Shizuku: ${e.message}")
         }
     }
 
